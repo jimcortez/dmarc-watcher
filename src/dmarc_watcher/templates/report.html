@@ -3,7 +3,7 @@
 {% block title %}Report from {{ report.reporter }}{% endblock %}
 {% macro result(ok) %}<span class="badge {{ 'good' if ok else 'critical' }}">{{ "Pass" if ok else "Fail" }}</span>{% endmacro %}
 {% block content %}
-<div><p class="small"><a href="/reports">All reports</a></p><h1>Report from {{ report.reporter }}</h1></div>
+<div><p class="small"><a href="{{ base }}/reports">All reports</a></p><h1>Report from {{ report.reporter }}</h1></div>
 <section class="card">
   <dl>
     <dt>Domain</dt><dd>{{ report.policy_domain }}</dd>

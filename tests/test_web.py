@@ -1,3 +1,4 @@
+import re
 import time
 
 import pytest
@@ -94,6 +95,37 @@ def test_allowed_users(make_config):
     with TestClient(app, client=PROXY) as client:
         assert client.get("/", headers=USER).status_code == 403
         assert client.get("/", headers={"Remote-User": "kim"}).status_code == 200
+
+
+@pytest.mark.parametrize("prefix", ["/dmarc/x", ""], ids=["kept", "stripped"])
+def test_base_path(make_config, loaded, prefix):
+    app = create_app(make_config(BASE_PATH="/dmarc/x"), background=False)
+    with TestClient(app, client=PROXY, headers=USER, follow_redirects=False) as client:
+        for path in PAGES:
+            page = client.get(prefix + path)
+            assert page.status_code == 200
+            assert page.text.count('aria-current="page"') == 1
+            links = re.findall(r'(?:href|src|data-post)="(/[^"]*)"', page.text)
+            assert links
+            assert all(link.startswith("/dmarc/x/") for link in links)
+        static = client.get(prefix + "/static/app.js")
+        assert static.status_code == 200
+        assert static.headers["cache-control"] == "no-cache"
+        slash = client.get(prefix + "/sources/")
+        assert slash.headers["location"].endswith("/dmarc/x/sources")
+        ours = {"X-Requested-With": "dmarc-watcher"}
+        assert client.post(prefix + "/api/alerts/1/acknowledge", headers=ours).status_code == 200
+
+
+def test_base_path_login(make_config):
+    app = create_app(make_config(BASE_PATH="/dmarc"), background=False)
+    with TestClient(app, client=PROXY) as client:
+        for path in ("/dmarc", "/dmarc/", "/", "/dmarc/static/app.js", "/dmarc/dmarc/healthz"):
+            assert client.get(path).status_code == 401
+        for path in ("/healthz", "/dmarc/healthz"):
+            assert client.get(path).json() == {"status": "up"}
+        assert client.get("/dmarc", headers=USER, follow_redirects=False).status_code == 200
+        assert client.get("/dmarcish", headers=USER).status_code == 404
 
 
 def test_metrics_match_database(config, loaded):

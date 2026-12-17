@@ -9,7 +9,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .config import Config
 
-PUBLIC_PATHS = {"/healthz"}
+PUBLIC_PATH = "/healthz"
 
 
 class ProxyHeaderAuth:
@@ -22,10 +22,11 @@ class ProxyHeaderAuth:
     def __init__(self, app: ASGIApp, config: Config) -> None:
         self.app = app
         self.config = config
+        self.public_path = config.base_path + PUBLIC_PATH
         self.header = config.auth_header.lower().encode("latin-1")
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "lifespan" or scope.get("path") in PUBLIC_PATHS:
+        if scope["type"] == "lifespan" or scope.get("path") == self.public_path:
             await self.app(scope, receive, send)
             return
         if self.config.auth_mode == "none":

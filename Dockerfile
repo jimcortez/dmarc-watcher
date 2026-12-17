@@ -14,6 +14,7 @@ ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     TZ=UTC \
+    BASE_PATH="" \
     DATABASE_PATH=/data/dmarc.sqlite3
 USER app
 WORKDIR /data

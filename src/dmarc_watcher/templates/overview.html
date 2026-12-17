@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as ui with context %}
 {% block title %}Overview{% endblock %}
-{% block scripts %}<script src="/static/chart.umd.min.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/chart.umd.min.js" defer></script>{% endblock %}
 {% macro alert_row(a) %}
 <li>
   <div>
@@ -11,7 +11,7 @@
     {% if a.count %}<p class="muted small">{{ a.count | number }} message{{ "" if a.count == 1 else "s" }} in the last 7 days, most recent report period ended {{ a.last_seen | time }} UTC</p>{% endif %}
     {% if a.acked_at %}<p class="muted small">Acknowledged by {{ a.acked_by }} on {{ a.acked_at | time }} UTC</p>{% endif %}
   </div>
-  {% if not a.acked_at %}<button data-post="/api/alerts/{{ a.id }}/acknowledge" data-busy="Saving…">Acknowledge</button>{% endif %}
+  {% if not a.acked_at %}<button data-post="{{ base }}/api/alerts/{{ a.id }}/acknowledge" data-busy="Saving…">Acknowledge</button>{% endif %}
 </li>
 {% endmacro %}
 {% block content %}
@@ -72,7 +72,7 @@
     <thead><tr><th>Sender</th><th>Status</th><th class="num">Messages</th><th class="num">Passed</th><th class="num">Quarantined</th><th class="num">Rejected</th></tr></thead>
     <tbody>{% for s in sources %}<tr><td>{{ s.sender }}{% if not domain and domains | length > 1 %} <span class="muted small">{{ s.domain }}</span>{% endif %}</td><td>{{ ui.known(s.known) }}</td><td class="num">{{ s.messages | number }}</td><td class="num">{{ percent(s.passed, s.messages) }}</td><td class="num">{{ s.quarantined | number }}</td><td class="num">{{ s.rejected | number }}</td></tr>{% endfor %}</tbody>
   </table></div>
-  <p class="small"><a href="/sources?days={{ days }}&amp;domain={{ domain | urlencode }}">All sources</a></p>
+  <p class="small"><a href="{{ base }}/sources?days={{ days }}&amp;domain={{ domain | urlencode }}">All sources</a></p>
   {% else %}<p class="muted">No reports cover this period.</p>{% endif %}
 </section>
 

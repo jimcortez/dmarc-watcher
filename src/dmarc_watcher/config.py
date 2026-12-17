@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+# First path segments the app uses itself. A base path starting with one of these would be
+# ambiguous when the proxy strips it.
+APP_PATHS = {"api", "emails", "healthz", "reports", "sources", "static"}
 
 
 class ConfigError(ValueError):
@@ -32,6 +38,7 @@ class Config:
     allowed_users: frozenset[str] = frozenset()
     host: str = "0.0.0.0"  # noqa: S104 - runs in a container, auth restricts access
     port: int = 8080
+    base_path: str = ""  # "" or "/some/path", never with a trailing slash
     metrics_port: int = 9108
 
     def monitored_domain_for(self, domain: str) -> str | None:
@@ -53,6 +60,18 @@ class Config:
 
 def _list(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def _base_path(value: str) -> str:
+    path = value.strip("/")
+    if not path:
+        return ""
+    segments = path.split("/")
+    if any(s in (".", "..") or not re.fullmatch(r"[A-Za-z0-9._~-]+", s) for s in segments):
+        raise ConfigError(f"BASE_PATH must be a plain path such as /dmarc, got {value!r}")
+    if segments[0] in APP_PATHS:
+        raise ConfigError(f"BASE_PATH can't start with /{segments[0]}, which the app uses itself")
+    return "/" + path
 
 
 def load_config(env: Mapping[str, str] | None = None) -> Config:
@@ -103,5 +122,6 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         allowed_users=frozenset(_list(text("ALLOWED_USERS"))),
         host=text("HOST", "0.0.0.0"),  # noqa: S104
         port=positive("PORT", 8080),
+        base_path=_base_path(text("BASE_PATH")),
         metrics_port=positive("METRICS_PORT", 9108, minimum=0),
     )

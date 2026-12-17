@@ -18,6 +18,10 @@ def test_domain_matching(make_config):
         {"POLL_INTERVAL_MINUTES": "0"},
         {"TRUSTED_PROXIES": "proxy"},
         {"DNS_LOOKUPS": "maybe"},
+        {"BASE_PATH": "https://example.com/dmarc"},
+        {"BASE_PATH": "/a/../b"},
+        {"BASE_PATH": "/a b"},
+        {"BASE_PATH": "/reports"},
     ],
 )
 def test_invalid_settings(make_config, env):
@@ -33,3 +37,11 @@ def test_header_mode_needs_trusted_proxies(make_config):
 
 def test_api_key_is_not_in_repr(make_config):
     assert "secret-key" not in repr(make_config(AGENTMAIL_API_KEY="secret-key"))
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("", ""), ("/", ""), ("dmarc", "/dmarc"), ("/dmarc/", "/dmarc"), ("/a/b", "/a/b")],
+)
+def test_base_path(make_config, value, expected):
+    assert make_config(BASE_PATH=value).base_path == expected

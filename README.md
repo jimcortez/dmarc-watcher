@@ -73,6 +73,40 @@ dmarc.example.com {
 }
 ```
 
+### Serve it under a path
+
+To use an address such as `https://example.com/dmarc/` instead of a separate host name, set `BASE_PATH=/dmarc` in `.env` and send that path to the container. The proxy can keep the prefix or strip it; both work. The path can't start with a name the app uses itself: `api`, `emails`, `healthz`, `reports`, `sources` or `static`.
+
+The login rules above still apply. These examples use Authelia and keep the prefix.
+
+Traefik, as labels on the `dmarc-watcher` service:
+
+```yaml
+labels:
+  - traefik.enable=true
+  - traefik.docker.network=proxy
+  - traefik.http.routers.dmarc.rule=Host(`example.com`) && (Path(`/dmarc`) || PathPrefix(`/dmarc/`))
+  - traefik.http.routers.dmarc.middlewares=dmarc-auth
+  - traefik.http.services.dmarc.loadbalancer.server.port=8080
+  - traefik.http.middlewares.dmarc-auth.forwardauth.address=http://authelia:9091/api/authz/forward-auth
+  - traefik.http.middlewares.dmarc-auth.forwardauth.authResponseHeaders=Remote-User
+```
+
+nginx, where `/internal/authelia/authz` is your existing Authelia `auth_request` location:
+
+```
+location = /dmarc { return 301 /dmarc/; }
+location /dmarc/ {
+    auth_request /internal/authelia/authz;
+    auth_request_set $user $upstream_http_remote_user;
+    proxy_set_header Remote-User $user;
+    proxy_set_header Host $http_host;
+    proxy_pass http://dmarc-watcher:8080;
+}
+```
+
+Other apps on the same host name share a browser origin with the dashboard, so their scripts can read it and use its buttons as the logged-in user. Use a separate host name if you don't trust them.
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -90,6 +124,7 @@ dmarc.example.com {
 | `TRUSTED_PROXIES` | required for `header` | Comma-separated addresses or ranges |
 | `ALLOWED_USERS` | everyone | Comma-separated usernames |
 | `PORT` | `8080` | Web port |
+| `BASE_PATH` | | Path to serve the dashboard under, such as `/dmarc` |
 | `METRICS_PORT` | `9108` | Metrics port, or `0` to turn metrics off |
 | `DATABASE_PATH` | `/data/dmarc.sqlite3` in Docker | Database file |
 

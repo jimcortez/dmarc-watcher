@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% endblock %} · dmarc-watcher</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="{{ base }}/static/style.css">
   {% block scripts %}{% endblock %}
-  <script src="/static/app.js" defer></script>
+  <script src="{{ base }}/static/app.js" defer></script>
 </head>
 <body>
 <header>
   <strong>dmarc-watcher</strong>
   <nav aria-label="Main">
     {% for path, label in [("/", "Overview"), ("/sources", "Sources"), ("/reports", "Reports"), ("/emails", "Inbox log")] %}
-    {% set here = request.url.path == path or (path == "/reports" and request.url.path.startswith("/reports/")) %}
-    <a href="{{ path }}"{% if here %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% set here = request.url.path == base ~ path or (path == "/reports" and request.url.path.startswith(base ~ "/reports/")) %}
+    <a href="{{ base }}{{ path }}"{% if here %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
   <div class="check small">
@@ -24,7 +24,7 @@
       {%- elif poll.ok %}Checked {{ poll.last_poll_at | time }} UTC
       {%- else %}Last check failed{% endif -%}
     </span>
-    <button data-post="/api/poll" data-busy="Checking…">Check now</button>
+    <button data-post="{{ base }}/api/poll" data-busy="Checking…">Check now</button>
   </div>
 </header>
 <main>

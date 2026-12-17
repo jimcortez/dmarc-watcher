@@ -14,7 +14,7 @@
     <tbody>{% for e in rows %}<tr>
       <td class="time">{{ e.received_at | time }}</td>
       <td>{{ e.subject or "(no subject)" }}<br><span class="muted small">{{ e.sender }}</span> {{ ui.flags(e.flags) }}</td>
-      <td><span class="badge {{ labels[e.status][0] }}">{% if e.report_row %}<a href="/reports/{{ e.report_row }}">{{ labels[e.status][1] }}</a>{% else %}{{ labels[e.status][1] }}{% endif %}</span>{% if e.detail %}<br><span class="muted small">{{ e.detail }}</span>{% endif %}</td>
+      <td><span class="badge {{ labels[e.status][0] }}">{% if e.report_row %}<a href="{{ base }}/reports/{{ e.report_row }}">{{ labels[e.status][1] }}</a>{% else %}{{ labels[e.status][1] }}{% endif %}</span>{% if e.detail %}<br><span class="muted small">{{ e.detail }}</span>{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
   {% else %}<p class="muted">No emails seen yet.</p>{% endif %}

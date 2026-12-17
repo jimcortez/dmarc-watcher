@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from prometheus_client import start_http_server
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import alerts, queries
 from .auth import ProxyHeaderAuth
@@ -56,6 +57,29 @@ templates.env.filters["time"] = _format_time
 templates.env.filters["day"] = lambda value: _format_time(value, "%Y-%m-%d")
 templates.env.filters["number"] = lambda value: f"{value:,}"
 templates.env.globals.update(percent=_percent, rules=alerts.RULES, ranges=RANGES)
+
+
+class BasePath:
+    """Serve the app under a path such as /dmarc.
+
+    Proxies may pass the prefix on or strip it. Either way, everything after this sees the
+    full path, and root_path tells the router which part to skip. Requests without the
+    prefix also cover the container's own health check.
+    """
+
+    def __init__(self, app: ASGIApp, base_path: str) -> None:
+        self.app = app
+        self.base_path = base_path
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            path = scope["path"]
+            if path == self.base_path:
+                path += "/"
+            elif not path.startswith(self.base_path + "/"):
+                path = self.base_path + path
+            scope = {**scope, "path": path, "root_path": self.base_path}
+        await self.app(scope, receive, send)
 
 
 async def _poll_forever(config: Config) -> None:
@@ -100,12 +124,14 @@ def create_app(config: Config, *, background: bool = True) -> FastAPI:
         response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():
             response.headers[name] = value
-        if request.url.path.startswith("/static/"):
+        if request.url.path.startswith(config.base_path + "/static/"):
             response.headers["Cache-Control"] = "no-cache"
         return response
 
-    # Added last, so it runs first and nothing is served before the login check.
+    # The last one added runs first: fix the path, then check the login before anything is served.
     app.add_middleware(ProxyHeaderAuth, config=config)
+    if config.base_path:
+        app.add_middleware(BasePath, base_path=config.base_path)
 
     def database() -> Iterator[sqlite3.Connection]:
         # Handlers may run on a different thread than this dependency, so open here
@@ -132,7 +158,7 @@ def create_app(config: Config, *, background: bool = True) -> FastAPI:
             "since": queries.range_start(days, int(time.time())),
         }
 
-    Scope = Annotated[dict[str, Any], Depends(scope)]
+    Filters = Annotated[dict[str, Any], Depends(scope)]
     Page = Annotated[int, Query(ge=1, le=100_000)]
 
     def same_site(request: Request) -> None:
@@ -143,6 +169,7 @@ def create_app(config: Config, *, background: bool = True) -> FastAPI:
 
     def render(request: Request, name: str, conn: sqlite3.Connection, **values: Any) -> Any:
         values.update(
+            base=config.base_path,
             user=request.state.user,
             domains=config.monitored_domains,
             poll=queries.poll_status(conn),
@@ -165,7 +192,7 @@ def create_app(config: Config, *, background: bool = True) -> FastAPI:
         return JSONResponse({"status": "up" if healthy else "down"}, 200 if healthy else 503)
 
     @app.get("/", response_class=HTMLResponse)
-    def overview(request: Request, conn: Db, scope: Scope) -> Any:
+    def overview(request: Request, conn: Db, scope: Filters) -> Any:
         domain, since, days = scope["domain"], scope["since"], scope["days"]
         found = [a for a in queries.open_alerts(conn) if not domain or a["domain"] in (domain, "")]
         return render(
@@ -182,7 +209,7 @@ def create_app(config: Config, *, background: bool = True) -> FastAPI:
         )
 
     @app.get("/sources", response_class=HTMLResponse)
-    def sources(request: Request, conn: Db, scope: Scope) -> Any:
+    def sources(request: Request, conn: Db, scope: Filters) -> Any:
         return render(
             request,
             "sources.html",
@@ -193,7 +220,7 @@ def create_app(config: Config, *, background: bool = True) -> FastAPI:
         )
 
     @app.get("/reports", response_class=HTMLResponse)
-    def reports(request: Request, conn: Db, scope: Scope, page: Page = 1) -> Any:
+    def reports(request: Request, conn: Db, scope: Filters, page: Page = 1) -> Any:
         rows = queries.reports(
             conn, scope["domain"], scope["since"], PAGE_SIZE + 1, (page - 1) * PAGE_SIZE
         )
