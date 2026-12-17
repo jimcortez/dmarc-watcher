@@ -1,0 +1,36 @@
+{% macro filters(title, domains, domain, days) %}
+<div class="title-row">
+  <h1>{{ title }}</h1>
+  <form class="filters" method="get">
+    <label>Period
+      <select name="days">
+        {% for n in ranges %}<option value="{{ n }}"{% if n == days %} selected{% endif %}>Last {{ n }} days</option>{% endfor %}
+      </select>
+    </label>
+    <label>Domain
+      <select name="domain">
+        {% if domains | length > 1 %}<option value="">All domains</option>{% endif %}
+        {% for d in domains %}<option value="{{ d }}"{% if d == domain %} selected{% endif %}>{{ d }}</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button>Apply</button></noscript>
+  </form>
+</div>
+{% endmacro %}
+
+{% macro known(is_known) %}
+{% if is_known %}<span class="badge good">Known</span>{% else %}<span class="badge">Unknown</span>{% endif %}
+{% endmacro %}
+
+{% macro flags(labels) %}
+{% for label in labels %}<span class="badge warning">{{ {"spam": "Filed as spam by AgentMail", "unauthenticated": "Sender not authenticated"}[label] }}</span> {% endfor %}
+{% endmacro %}
+
+{% macro pager(page, has_next, query="") %}
+{% if page > 1 or has_next %}
+<nav class="pager" aria-label="Pages">
+  {% if page > 1 %}<a href="?page={{ page - 1 }}{{ query }}">Newer</a>{% endif %}
+  {% if has_next %}<a href="?page={{ page + 1 }}{{ query }}">Older</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}

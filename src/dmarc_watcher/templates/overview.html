@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}Overview{% endblock %}
+{% block scripts %}<script src="/static/chart.umd.min.js" defer></script>{% endblock %}
+{% macro alert_row(a) %}
+<li>
+  <div>
+    <span class="badge {{ a.severity }}">{{ a.severity | capitalize }}</span>
+    <strong>{{ rules[a.rule][1] }}</strong>{% if a.domain %} <span class="muted">{{ a.domain }}</span>{% endif %}
+    <p>{{ a.message }}</p>
+    {% if a.count %}<p class="muted small">{{ a.count | number }} message{{ "" if a.count == 1 else "s" }} in the last 7 days, most recent report period ended {{ a.last_seen | time }} UTC</p>{% endif %}
+    {% if a.acked_at %}<p class="muted small">Acknowledged by {{ a.acked_by }} on {{ a.acked_at | time }} UTC</p>{% endif %}
+  </div>
+  {% if not a.acked_at %}<button data-post="/api/alerts/{{ a.id }}/acknowledge" data-busy="Saving…">Acknowledge</button>{% endif %}
+</li>
+{% endmacro %}
+{% block content %}
+{{ ui.filters("Overview", domains, domain, days) }}
+
+{% if poll.last_poll_at and not poll.ok %}
+<section class="card">
+  <span class="badge critical">Last inbox check failed</span>
+  <p>{{ poll.error }}</p>
+  <p class="muted small">Tried {{ poll.last_poll_at | time }} UTC. Last success: {{ poll.last_success_at | time }}.</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Active alerts</h2>
+  {% if alerts %}<ul class="alerts">{% for a in alerts %}{{ alert_row(a) }}{% endfor %}</ul>
+  {% else %}<span class="badge good">No active alerts</span>{% endif %}
+  {% if acked %}
+  <details><summary>{{ acked | length }} acknowledged</summary>
+    <ul class="alerts">{% for a in acked %}{{ alert_row(a) }}{% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
+
+<section class="tiles" aria-label="Totals">
+  <div class="card tile"><div class="muted">Messages reported</div><div class="value">{{ totals.messages | number }}</div></div>
+  <div class="card tile"><div class="muted">Passed DMARC</div><div class="value">{{ percent(totals.passed, totals.messages) }}</div><div class="muted small">SPF {{ percent(totals.spf, totals.messages) }}, DKIM {{ percent(totals.dkim, totals.messages) }}</div></div>
+  <div class="card tile"><div class="muted">Quarantined</div><div class="value">{{ totals.quarantined | number }}</div><div class="muted small">Usually the spam folder</div></div>
+  <div class="card tile"><div class="muted">Rejected</div><div class="value">{{ totals.rejected | number }}</div></div>
+</section>
+
+<section class="charts">
+  <div class="card">
+    <h2>Messages per day by DMARC result</h2>
+    <div class="plot"><canvas id="result-chart" role="img" aria-label="Messages per day that passed or failed DMARC. The same numbers are in the table below."></canvas></div>
+  </div>
+  <div class="card">
+    <h2>Messages per day by receiver action</h2>
+    <div class="plot"><canvas id="disposition-chart" role="img" aria-label="Messages per day by receiver action. The same numbers are in the table below."></canvas></div>
+  </div>
+</section>
+<script type="application/json" id="daily-data">{{ daily | tojson }}</script>
+
+<section class="card">
+  <p class="muted small">DMARC reports show authentication results and policy actions. They don't show mail that passed DMARC and was then filtered as spam for its content or sender reputation.</p>
+  <details><summary>Daily numbers as a table</summary>
+    <div class="scroll"><table>
+      <thead><tr><th>Day (UTC)</th><th class="num">Passed</th><th class="num">Failed</th><th class="num">No action</th><th class="num">Quarantined</th><th class="num">Rejected</th></tr></thead>
+      <tbody>{% for d in daily | reverse %}<tr><td class="time">{{ d.day }}</td><td class="num">{{ d.passed | number }}</td><td class="num">{{ d.failed | number }}</td><td class="num">{{ d.accepted | number }}</td><td class="num">{{ d.quarantined | number }}</td><td class="num">{{ d.rejected | number }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</section>
+
+<section class="card">
+  <h2>Top sources</h2>
+  {% if sources %}
+  <div class="scroll"><table>
+    <thead><tr><th>Sender</th><th>Status</th><th class="num">Messages</th><th class="num">Passed</th><th class="num">Quarantined</th><th class="num">Rejected</th></tr></thead>
+    <tbody>{% for s in sources %}<tr><td>{{ s.sender }}{% if not domain and domains | length > 1 %} <span class="muted small">{{ s.domain }}</span>{% endif %}</td><td>{{ ui.known(s.known) }}</td><td class="num">{{ s.messages | number }}</td><td class="num">{{ percent(s.passed, s.messages) }}</td><td class="num">{{ s.quarantined | number }}</td><td class="num">{{ s.rejected | number }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="small"><a href="/sources?days={{ days }}&amp;domain={{ domain | urlencode }}">All sources</a></p>
+  {% else %}<p class="muted">No reports cover this period.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Published DMARC policy</h2>
+  <dl>
+    {% for p in policies %}
+    <dt>{{ p.domain }}</dt>
+    <dd>{% if p.policy %}<strong>p={{ p.policy }}</strong> <span class="muted small">as of {{ p.as_of | day }}</span>
+      {% if p.policy == "none" %}<p class="muted small">Receivers are asked to take no action, so failures are the signal to watch, not quarantines or rejections.</p>{% endif %}
+      {% else %}<span class="muted">No report yet</span>{% endif %}</dd>
+    {% endfor %}
+  </dl>
+</section>
+{% endblock %}

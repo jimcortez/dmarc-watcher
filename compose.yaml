@@ -1,0 +1,23 @@
+# Production: reachable only through the reverse proxy on the shared "proxy" network.
+services:
+  dmarc-watcher:
+    build: .
+    image: dmarc-watcher
+    env_file: .env
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["data:/data"]
+    networks: [proxy]
+    # No "ports" on purpose. The proxy uses port 8080 and Prometheus uses port 9108
+    # over the Docker network. The metrics port has no login.
+
+volumes:
+  data:
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

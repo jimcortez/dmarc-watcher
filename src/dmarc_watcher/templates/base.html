@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · dmarc-watcher</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  {% block scripts %}{% endblock %}
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <strong>dmarc-watcher</strong>
+  <nav aria-label="Main">
+    {% for path, label in [("/", "Overview"), ("/sources", "Sources"), ("/reports", "Reports"), ("/emails", "Inbox log")] %}
+    {% set here = request.url.path == path or (path == "/reports" and request.url.path.startswith("/reports/")) %}
+    <a href="{{ path }}"{% if here %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="check small">
+    <span id="action-status" role="status" class="muted">
+      {%- if not poll.last_poll_at %}Inbox not checked yet
+      {%- elif poll.ok %}Checked {{ poll.last_poll_at | time }} UTC
+      {%- else %}Last check failed{% endif -%}
+    </span>
+    <button data-post="/api/poll" data-busy="Checking…">Check now</button>
+  </div>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+{{ ui.filters("Reports", domains, domain, days) }}
+<section class="card">
+  {% if rows %}
+  <div class="scroll"><table>
+    <thead><tr><th>Reporter</th><th>Domain</th><th>Period (UTC)</th><th class="num">Messages</th><th class="num">Passed</th><th class="num">Quarantined</th><th class="num">Rejected</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td><a href="/reports/{{ r.id }}">{{ r.reporter }}</a> {{ ui.flags(r.flags) }}</td><td>{{ r.policy_domain }}</td><td class="time">{{ r.begin_at | time }}<br>to {{ r.end_at | time }}</td><td class="num">{{ r.messages | number }}</td><td class="num">{{ percent(r.passed, r.messages) }}</td><td class="num">{{ r.quarantined | number }}</td><td class="num">{{ r.rejected | number }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No reports cover this period.</p>{% endif %}
+  {{ ui.pager(page, has_next, "&days=" ~ days ~ "&domain=" ~ (domain | urlencode)) }}
+</section>
+{% endblock %}

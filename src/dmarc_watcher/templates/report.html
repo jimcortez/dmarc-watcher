@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}Report from {{ report.reporter }}{% endblock %}
+{% macro result(ok) %}<span class="badge {{ 'good' if ok else 'critical' }}">{{ "Pass" if ok else "Fail" }}</span>{% endmacro %}
+{% block content %}
+<div><p class="small"><a href="/reports">All reports</a></p><h1>Report from {{ report.reporter }}</h1></div>
+<section class="card">
+  <dl>
+    <dt>Domain</dt><dd>{{ report.policy_domain }}</dd>
+    <dt>Period</dt><dd>{{ report.begin_at | time }} to {{ report.end_at | time }} UTC</dd>
+    <dt>Report ID</dt><dd>{{ report.report_id }}</dd>
+    <dt>Policy seen</dt><dd>{% set p = report.metadata.policy %}p={{ p.p }}, sp={{ p.sp or "not set" }}, adkim={{ p.adkim or "r" }}, aspf={{ p.aspf or "r" }}{% if p.pct %}, pct={{ p.pct }}{% endif %}</dd>
+    <dt>Received</dt><dd>{{ report.received_at | time }} UTC from {{ report.email_sender }} {{ ui.flags(report.flags) }}</dd>
+  </dl>
+</section>
+<section class="card">
+  <h2>Records</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Source</th><th class="num">Messages</th><th>Receiver action</th><th>DMARC</th><th>SPF aligned</th><th>DKIM aligned</th><th>Details</th></tr></thead>
+    <tbody>{% for r in report.records %}<tr>
+      <td>{{ r.sender }}<br><span class="muted small">{{ r.source_ip }}</span></td>
+      <td class="num">{{ r["count"] | number }}</td>
+      <td>{{ {"none": "No action", "quarantine": "Quarantined", "reject": "Rejected", "other": "Other"}[r.disposition] }}</td>
+      <td>{{ result(r.dmarc_pass) }}</td><td>{{ result(r.spf_aligned) }}</td><td>{{ result(r.dkim_aligned) }}</td>
+      <td class="small">From {{ r.header_from }}{% if r.envelope_from %}, envelope {{ r.envelope_from }}{% endif %}
+        {% for a in r.auth.spf %}<br>SPF {{ a.domain }}: {{ a.result }}{% endfor %}
+        {% for a in r.auth.dkim %}<br>DKIM {{ a.domain }} ({{ a.selector }}): {{ a.result }}{% endfor %}
+        {% for o in r.overrides %}<br>Override: {{ o.type }}{% if o.comment %} ({{ o.comment }}){% endif %}{% endfor %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

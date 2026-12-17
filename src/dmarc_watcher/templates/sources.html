@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}Sources{% endblock %}
+{% block content %}
+{{ ui.filters("Sources", domains, domain, days) }}
+<section class="card">
+  <p class="muted small">A sender is known if it's listed in KNOWN_SENDERS or has passed DMARC with aligned SPF before.</p>
+  {% if sources %}
+  <div class="scroll"><table>
+    <thead><tr><th>Sender</th><th>Status</th><th class="num">Messages</th><th class="num">DMARC</th><th class="num">SPF</th><th class="num">DKIM</th><th class="num">Quarantined</th><th class="num">Rejected</th><th>Last seen</th></tr></thead>
+    <tbody>
+    {% for s in sources %}
+    <tr>
+      <td><strong>{{ s.sender }}</strong>{% if domains | length > 1 %} <span class="muted small">{{ s.domain }}</span>{% endif %}
+        <details><summary>{{ s.ip_count }} IP address{{ "" if s.ip_count == 1 else "es" }}</summary>
+          <table><thead><tr><th>IP</th><th>Host and network</th><th class="num">Messages</th><th class="num">DMARC</th></tr></thead>
+          <tbody>{% for ip in ips[(s.domain, s.sender)] %}<tr><td>{{ ip.source_ip }}</td><td>{{ ip.reverse_dns or "No reverse DNS" }}<br><span class="muted small">{{ ip.as_name or "Unknown network" }}{% if ip.country %}, {{ ip.country }}{% endif %}</span></td><td class="num">{{ ip.messages | number }}</td><td class="num">{{ percent(ip.passed, ip.messages) }}</td></tr>{% endfor %}</tbody></table>
+        </details></td>
+      <td>{{ ui.known(s.known) }}</td>
+      <td class="num">{{ s.messages | number }}</td>
+      <td class="num">{{ percent(s.passed, s.messages) }}</td>
+      <td class="num">{{ percent(s.spf, s.messages) }}</td>
+      <td class="num">{{ percent(s.dkim, s.messages) }}</td>
+      <td class="num">{{ s.quarantined | number }}</td>
+      <td class="num">{{ s.rejected | number }}</td>
+      <td class="time">{{ s.last_seen | day }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted">No reports cover this period.</p>{% endif %}
+</section>
+{% endblock %}
