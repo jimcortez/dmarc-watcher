@@ -1,6 +1,6 @@
 [project]
 name = "dmarc-watcher"
-version = "0.1.0"
+version = "0.2.0"
 description = "Collects DMARC reports from an AgentMail inbox, stores them in SQLite and shows email health"
 readme = "README.md"
 license = "MIT"
