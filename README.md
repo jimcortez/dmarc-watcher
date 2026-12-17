@@ -4,19 +4,58 @@ Reads the DMARC reports that arrive in an [AgentMail](https://agentmail.to) inbo
 
 **What it can't show:** DMARC reports cover SPF, DKIM and DMARC results and what the receiver did under your policy (nothing, quarantine or reject). Mail that passes DMARC but is filtered as spam for its content or sender reputation doesn't appear in them.
 
-## Quick start on your own computer
+## Quick start with Docker
+
+This runs the published image on your own computer, without a login and reachable only from that computer.
 
 1. Forward your DMARC reports to an AgentMail inbox. If Gmail does the forwarding, its confirmation email goes to that inbox.
-2. Run `cp .env.example .env`, then set `MONITORED_DOMAINS`, `AGENTMAIL_INBOX` and `AGENTMAIL_API_KEY`.
-3. Run `docker compose -f compose.local.yaml up --build` and open <http://localhost:8080>. If that port is taken, put `LOCAL_PORT=8090` or similar in front of the command.
+2. Create a file named `.env`:
+
+   ```
+   MONITORED_DOMAINS=example.com
+   AGENTMAIL_INBOX=your-inbox@agentmail.to
+   AGENTMAIL_API_KEY=your-key
+   ```
+
+3. Start the container, then open <http://localhost:8080>:
+
+   ```
+   docker run -d --name dmarc-watcher --restart unless-stopped \
+     --env-file .env -e AUTH_MODE=none \
+     -p 127.0.0.1:8080:8080 -v dmarc-data:/data \
+     ghcr.io/jimcortez/dmarc-watcher:latest
+   ```
+
+   If port 8080 is taken, use another one, such as `-p 127.0.0.1:8090:8080`. Keep the `127.0.0.1`: with `AUTH_MODE=none`, anyone who can reach the port can use the dashboard.
 
 The inbox is checked at startup and then every hour. The API key must be able to read and update messages. If it is a restricted key, it may also need `label_spam_read` and `label_unauthenticated_read`, because forwarded mail can end up in those groups.
 
-## Deploy behind a reverse proxy
+Useful commands:
+
+```
+docker logs dmarc-watcher                                         # what the last checks did
+docker exec dmarc-watcher dmarc-watcher poll-once                 # check the inbox now
+docker exec dmarc-watcher dmarc-watcher poll-once --retry-failed  # also retry failed emails
+
+# Import reports you already have, from a folder named "reports"
+docker run --rm --env-file .env -v dmarc-data:/data -v "$PWD/reports:/reports:ro" \
+  --entrypoint sh ghcr.io/jimcortez/dmarc-watcher:latest -c 'dmarc-watcher ingest-file /reports/*'
+```
+
+To update, run `docker pull ghcr.io/jimcortez/dmarc-watcher:latest`, remove the container with `docker rm -f dmarc-watcher`, and start it again as in step 3. Your data stays in the `dmarc-data` volume.
+
+## Deploy with Docker Compose behind a reverse proxy
+
+You need only two files on the server, `compose.yaml` and `.env`:
+
+```
+curl -O https://raw.githubusercontent.com/jimcortez/dmarc-watcher/main/compose.yaml
+curl -o .env https://raw.githubusercontent.com/jimcortez/dmarc-watcher/main/.env.example
+```
 
 `compose.yaml` publishes no ports. The container joins a Docker network that your proxy is already on, named `proxy` unless you set `PROXY_NETWORK`.
 
-1. Give the proxy a fixed address on that network, and set `TRUSTED_PROXIES` to that address, for example `172.20.0.2/32`.
+1. Fill in `.env`. Give the proxy a fixed address on that network, and set `TRUSTED_PROXIES` to that address, for example `172.20.0.2/32`.
 2. Make the proxy log users in and **overwrite** the `Remote-User` header on every request. If it passes on a header sent by the client, anyone can choose their own username.
 3. Run `docker compose up -d`. To update later, run `docker compose pull` and then `docker compose up -d`.
 
@@ -100,9 +139,14 @@ dmarc-watcher poll-once --retry-failed   # also retry emails that failed before
 dmarc-watcher ingest-file FILE...    # import .eml, .xml, .gz or .zip reports
 ```
 
-In Docker: `docker compose run --rm dmarc-watcher poll-once`.
+With Compose: `docker compose exec dmarc-watcher dmarc-watcher poll-once`.
 
-Back up the database with `sqlite3 dmarc.sqlite3 ".backup copy.sqlite3"`. Copying the file while the app runs can miss recent data.
+To back up the database while the app runs, use SQLite's backup rather than copying the file, which can miss recent data:
+
+```
+docker exec dmarc-watcher python -c "import sqlite3; sqlite3.connect('/data/dmarc.sqlite3').backup(sqlite3.connect('/data/backup.sqlite3'))"
+docker cp dmarc-watcher:/data/backup.sqlite3 .
+```
 
 ## Development
 
@@ -111,11 +155,21 @@ uv sync
 uv run pytest
 uv run ruff check .
 uv run python tests/make_reports.py samples/    # synthetic reports to import
+docker compose -f compose.local.yaml up --build  # run your local code in Docker
 ```
 
-## Container image
+## Image versions
 
-GitHub Actions tests every push. Pushes to `main` publish `ghcr.io/jimcortez/dmarc-watcher` for amd64 and arm64, tagged `latest` and `sha-<commit>`. Pushing a tag such as `v1.2.3` publishes `1.2.3` and `1.2`. To pin a version, set `IMAGE_TAG` in `.env`.
+Images for amd64 and arm64 are at `ghcr.io/jimcortez/dmarc-watcher`.
+
+| Tag | Contents |
+|---|---|
+| `0.1.0` | Exactly that release |
+| `0.1` | The newest 0.1 release |
+| `latest` | The newest commit on `main`, which may not be released yet |
+| `sha-<commit>` | One specific commit |
+
+GitHub Actions tests and publishes them on every push to `main` and every `v*` tag. With `compose.yaml`, choose a version by setting `IMAGE_TAG` in `.env`.
 
 ## License
 
