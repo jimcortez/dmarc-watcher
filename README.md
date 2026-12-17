@@ -112,3 +112,7 @@ uv run pytest
 uv run ruff check .
 uv run python tests/make_reports.py samples/    # synthetic reports to import
 ```
+
+## License
+
+[MIT](LICENSE). The bundled Chart.js is also MIT licensed, see [its license](src/dmarc_watcher/static/chart.LICENSE.md).
