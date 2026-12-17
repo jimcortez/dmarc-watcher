@@ -1,8 +1,7 @@
 # Production: reachable only through the reverse proxy on the shared "proxy" network.
 services:
   dmarc-watcher:
-    build: .
-    image: dmarc-watcher
+    image: ghcr.io/jimcortez/dmarc-watcher:${IMAGE_TAG:-latest}
     env_file: .env
     restart: unless-stopped
     read_only: true

@@ -18,7 +18,7 @@ The inbox is checked at startup and then every hour. The API key must be able to
 
 1. Give the proxy a fixed address on that network, and set `TRUSTED_PROXIES` to that address, for example `172.20.0.2/32`.
 2. Make the proxy log users in and **overwrite** the `Remote-User` header on every request. If it passes on a header sent by the client, anyone can choose their own username.
-3. Run `docker compose up -d --build`.
+3. Run `docker compose up -d`. To update later, run `docker compose pull` and then `docker compose up -d`.
 
 A request is accepted only if it comes directly from a trusted address and has exactly one non-empty user header. `X-Forwarded-For` is ignored. Trusting the whole network would let every container on it log in as anyone.
 
@@ -112,6 +112,10 @@ uv run pytest
 uv run ruff check .
 uv run python tests/make_reports.py samples/    # synthetic reports to import
 ```
+
+## Container image
+
+GitHub Actions tests every push. Pushes to `main` publish `ghcr.io/jimcortez/dmarc-watcher` for amd64 and arm64, tagged `latest` and `sha-<commit>`. Pushing a tag such as `v1.2.3` publishes `1.2.3` and `1.2`. To pin a version, set `IMAGE_TAG` in `.env`.
 
 ## License
 
